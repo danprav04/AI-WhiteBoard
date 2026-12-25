@@ -309,6 +309,7 @@ test/
 AI-SUMMARY.md          Template for the short AI instruction sheet
 AI-RULES.md            Detailed AI rulebook & capabilities guide
 docs/                  Screenshots
+launcher/              Optional Windows Start Menu launcher + Cloudflare Tunnel helper
 ```
 
 ## Using it with an AI agent

@@ -3,5 +3,7 @@ data/
 .env
 .env.*
 *.log
+launcher/*.local.ini
+launcher/*.pid
 .DS_Store
 Thumbs.db
