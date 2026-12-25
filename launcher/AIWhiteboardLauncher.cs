@@ -487,28 +487,63 @@ namespace AIWhiteboardLauncher
 
         private static int RunPowerShell(string script, int timeoutMs, out string combinedOutput)
         {
-            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            string tempOut = Path.Combine(Path.GetTempPath(), "ai-wb-ps-" + Guid.NewGuid().ToString("N") + ".log");
+            string wrapped =
+                "$__aiWbOut = '" + EscapePs(tempOut) + "'; " +
+                "$__aiWbCode = 0; " +
+                "try { " +
+                "  & { " + script + " } *> $__aiWbOut; " +
+                "  if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { $__aiWbCode = [int]$LASTEXITCODE } " +
+                "} catch { " +
+                "  ($_ | Out-String) | Out-File -FilePath $__aiWbOut -Append; " +
+                "  $__aiWbCode = 1 " +
+                "} " +
+                "exit $__aiWbCode";
+
+            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(wrapped));
             ProcessStartInfo psi = new ProcessStartInfo();
             psi.FileName = "powershell.exe";
             psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
+            psi.RedirectStandardOutput = false;
+            psi.RedirectStandardError = false;
 
-            using (Process p = Process.Start(psi))
+            try
             {
-                string stdout = p.StandardOutput.ReadToEnd();
-                string stderr = p.StandardError.ReadToEnd();
-                bool exited = p.WaitForExit(timeoutMs);
-                if (!exited)
+                using (Process p = Process.Start(psi))
                 {
-                    try { p.Kill(); } catch { }
-                    combinedOutput = "Timed out.";
-                    return -1;
+                    bool exited = p.WaitForExit(timeoutMs);
+                    if (!exited)
+                    {
+                        try { p.Kill(); } catch { }
+                        combinedOutput = "Timed out.";
+                        return -1;
+                    }
+                    combinedOutput = ReadSharedText(tempOut).Trim();
+                    return p.ExitCode;
                 }
-                combinedOutput = (stdout + "\n" + stderr).Trim();
-                return p.ExitCode;
+            }
+            finally
+            {
+                try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
+            }
+        }
+
+        private static string ReadSharedText(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return "";
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (StreamReader sr = new StreamReader(fs, Encoding.UTF8, true))
+                {
+                    return sr.ReadToEnd();
+                }
+            }
+            catch
+            {
+                return "";
             }
         }
 
@@ -856,6 +891,13 @@ namespace AIWhiteboardLauncher
                 string serverMsg;
                 bool startedNew;
                 bool serverOk = ServiceController.StartWhiteboard(_cfg, out serverMsg, out startedNew);
+
+                SafeInvoke(delegate
+                {
+                    _serverDot.DotColor = serverOk ? Green : Red;
+                    _serverDetail.Text = serverMsg;
+                    _serverDetail.ForeColor = serverOk ? Color.FromArgb(187, 247, 208) : Color.FromArgb(254, 202, 202);
+                });
 
                 string tunnelMsg;
                 bool tunnelOk = ServiceController.StartTunnel(_cfg, out tunnelMsg);
