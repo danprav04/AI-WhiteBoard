@@ -838,10 +838,10 @@ function buildApiDialog() {
   apiDialogBody.innerHTML = `
     <section class="api-section">
       <h3>Hand these instructions to your AI</h3>
-      <p>One copy-ready summary of every endpoint, with this server\u2019s address already filled in. Paste it into any AI chat or agent and it can post whiteboards and start lessons on its own.</p>
+      <p>One copy-ready summary of every endpoint, with this server\u2019s address already filled in. Paste it into any AI chat or agent and it can post whiteboards and start lessons on its own. For a longer rulebook to hand an AI as its operating rules, use <code>GET /ai-rules.md</code>.</p>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
         <button class="dark-btn copy-ai-btn" type="button">${icon('copy', 15)}<span>Copy AI instructions</span></button>
-        <span class="api-endpoint" style="margin:0">also at GET /ai-summary.md</span>
+        <span class="api-endpoint" style="margin:0">also at GET /ai-summary.md \u00b7 full rulebook at GET /ai-rules.md</span>
       </div>
     </section>
     <section class="api-section">
@@ -863,6 +863,7 @@ function buildApiDialog() {
         <span><code>GET /api/events</code> live updates (SSE)</span>
         <span><code>GET /api/health</code> health check</span>
         <span><code>GET /ai-summary.md</code> copy-ready AI instructions</span>
+        <span><code>GET /ai-rules.md</code> detailed AI rulebook &amp; capabilities</span>
         <span><code>GET /?minimal=1</code> whiteboard-only view</span>
         <span><code>GET /</code> this whiteboard view</span>
       </div>

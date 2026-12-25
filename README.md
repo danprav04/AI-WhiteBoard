@@ -20,7 +20,7 @@ A tiny, zero-dependency live whiteboard that **any AI can post to** with a singl
 - **Durable, crash-safe storage.** Atomic writes with a backup snapshot (`store.json` + `store.json.bak`), corrupt-store refusal, and uploaded images stored under `data/uploads/`.
 - **Presentation-friendly viewer.** Previous/next arrows (on screen and keyboard), a sidebar with lesson/board thumbnails, fullscreen, copy buttons, a lightbox for images, and a **minimal view** that shows only the whiteboard.
 - **Light & dark themes** that follow the OS by default and remember your choice.
-- **Copy-ready instructions for AIs.** `GET /ai-summary.md` (or `/ai-summary.txt`) serves a complete endpoint guide with this server's address already filled in.
+- **Copy-ready instructions for AIs.** `GET /ai-summary.md` (or `/ai-summary.txt`) serves a complete endpoint guide with this server's address already filled in, and `GET /ai-rules.md` (or `/ai-rules.txt`) serves the detailed rulebook and capabilities guide from [`AI-RULES.md`](AI-RULES.md).
 - **Zero dependencies.** Just Node.js 20+ and vanilla HTML/CSS/JS. No build step, no database.
 
 ## Quick start
@@ -31,7 +31,11 @@ Requires **Node.js 20 or newer**.
 npm start
 ```
 
-Open <http://localhost:3000>. No `npm install` is needed.
+Open <http://localhost:3000>. No `npm install` is needed. To listen on another port (for example 8000), set `PORT`:
+
+```bash
+PORT=8000 npm start
+```
 
 Post your first whiteboard from another terminal:
 
@@ -67,10 +71,20 @@ npm run dev
 
 `GET /ai-summary.md` returns a self-contained instruction sheet (all endpoints, input formats, rules, and examples) with `{{BASE_URL}}` replaced by the URL the request came in on. The viewer's **API** dialog also has a **Copy AI instructions** button that copies this summary to your clipboard.
 
-- `GET /ai-summary.md` — Markdown
-- `GET /ai-summary.txt` — the same text as `text/plain`
+For a deeper document to hand to an AI as its rulebook, use [`AI-RULES.md`](AI-RULES.md). It contains:
 
-Send that text to any AI agent that can make HTTP requests, or point it at the base URL. The template lives in [`AI-SUMMARY.md`](AI-SUMMARY.md).
+- **Part 1 — Rules:** a must-follow list for agents (start a new lesson per topic, append-only history, verifying `201` responses, auth, privacy, no form uploads, HTML sandbox constraints) plus whiteboard craft guidance.
+- **Parts 2–4 — Capabilities & payload cookbook:** viewer features, every endpoint, and in-depth notes for each board type (image formats, Markdown syntax, code boards, HTML board sandbox rules).
+- **Parts 5–8 — Errors, limits, workflows & troubleshooting:** exact error messages, retry policy, limits, full curl and Node.js examples, and a compact prompt.
+
+Endpoints:
+
+- `GET /ai-summary.md` — Markdown summary
+- `GET /ai-summary.txt` — the same summary as `text/plain`
+- `GET /ai-rules.md` — Markdown rulebook (base URL filled in)
+- `GET /ai-rules.txt` — the same rulebook as `text/plain`
+
+Send one of these to any AI agent that can make HTTP requests, or point it at the base URL. The templates live in [`AI-SUMMARY.md`](AI-SUMMARY.md) and [`AI-RULES.md`](AI-RULES.md).
 
 ## Viewer
 
@@ -96,7 +110,7 @@ Send that text to any AI agent that can make HTTP requests, or point it at the b
 AI / curl ──POST /api/display──▶ Node HTTP server ──atomic save──▶ data/store.json (+ .bak)
                                       │                           data/uploads/<uuid>.<ext>
                                       ├──SSE /api/events──▶ Browser viewer (live update)
-                                      └──GET /, /media/*, /ai-summary.*
+                                      └──GET /, /media/*, /ai-summary.*, /ai-rules.*
 ```
 
 - The server is a single Node process with no dependencies (`http`, `fs`, `crypto` only).
@@ -129,7 +143,8 @@ All `/api/*` responses are JSON, send `Cache-Control: no-store`, and allow any o
 | `GET /api/events` | Server-Sent Events stream; sends `event: state` with the same shape as `/api/lessons` on connect and on every change. |
 | `GET /api/health` | `{ok:true, uptime}`. |
 | `GET /api` | Endpoint index. |
-| `GET /ai-summary.md` · `GET /ai-summary.txt` | AI instruction sheet with this server's URL filled in. |
+| `GET /ai-summary.md` · `GET /ai-summary.txt` | Short AI instruction sheet with this server's URL filled in. |
+| `GET /ai-rules.md` · `GET /ai-rules.txt` | Detailed AI rulebook and capabilities guide (`AI-RULES.md`) with this server's URL filled in. |
 | `GET /media/<uuid>.<ext>` | Uploaded image bytes (immutable cache, sandbox CSP). |
 | `GET /fonts/*.woff2` | Bundled Manrope, Instrument Serif, and JetBrains Mono webfonts. |
 
@@ -263,7 +278,7 @@ curl -X POST "http://localhost:8080/api/display" \
 - **Static file allowlist.** Only known viewer files, bundled fonts, and uploads are served; there is no directory listing or arbitrary file serving.
 - **Writes are validated and bounded.** Types, MIME types, URL schemes, and lengths are checked; bodies over the limit get `413`; media written during a failed request is cleaned up.
 - **Optional authentication.** Without `WHITEBOARD_TOKEN`, anyone who can reach the server can post. Keep the default `127.0.0.1` bind on untrusted networks, or set a token (and consider HTTPS if exposed, since the token is sent as a header). Data at rest relies on your filesystem permissions, not encryption.
-- **Host header safety.** The AI summary fills in the request origin only after validating `X-Forwarded-Proto`/`X-Forwarded-Host`; otherwise it falls back to `http://localhost:3000`.
+- **Host header safety.** The AI summary and AI rulebook fill in the request origin only after validating `X-Forwarded-Proto`/`X-Forwarded-Host`; otherwise they fall back to `http://localhost:3000`. For the rulebook, every `http://localhost:8000` in the template is replaced with that validated origin.
 
 ## Tests
 
@@ -271,14 +286,14 @@ curl -X POST "http://localhost:8080/api/display" \
 npm test
 ```
 
-Uses the built-in `node:test` runner — no dependencies. The suite covers the HTTP API (static routes, all board formats, validation and error codes, uploads, auth, CORS, SSE, AI summary), persistence and restart behaviour, backup recovery and corrupt-store refusal, path traversal defences, and the Markdown renderer including XSS cases. Tests run against temporary data directories and never touch `data/`.
+Uses the built-in `node:test` runner — no dependencies. The suite covers the HTTP API (static routes, all board formats, validation and error codes, uploads, auth, CORS, SSE, AI summary and AI rulebook), persistence and restart behaviour, backup recovery and corrupt-store refusal, path traversal defences, and the Markdown renderer including XSS cases. Tests run against temporary data directories and never touch `data/`.
 
 ## Project structure
 
 ```text
 server.js              CLI entry point (reads env vars, starts the server, prints the banner)
 src/
-  server.js            HTTP routing, static/media serving, SSE, auth, AI summary
+  server.js            HTTP routing, static/media serving, SSE, auth, AI summary & rulebook
   content.js           Payload normalization and validation (JSON + raw bodies, images)
   board-store.js       Durable store: atomic writes, backup/recovery, lessons, uploads
 public/
@@ -289,19 +304,20 @@ public/
   favicon.svg
   fonts/               Bundled Manrope, Instrument Serif, JetBrains Mono (+ OFL licenses)
 test/
-  server.test.js       API, storage, security, SSE, AI summary tests
+  server.test.js       API, storage, security, SSE, AI summary & rulebook tests
   markdown.test.js     Markdown renderer and XSS escaping tests
-AI-SUMMARY.md          Template for the AI instruction sheet
+AI-SUMMARY.md          Template for the short AI instruction sheet
+AI-RULES.md            Detailed AI rulebook & capabilities guide
 docs/                  Screenshots
 ```
 
 ## Using it with an AI agent
 
-Give the agent these two lines (or paste the output of `GET /ai-summary.md`):
+Give the agent these lines, the output of `GET /ai-summary.md`, or the full rulebook at `GET /ai-rules.md`:
 
 ```text
 Your whiteboard: http://localhost:3000/
-Read the full instructions at http://localhost:3000/ai-summary.md and follow them.
+Read the full rulebook at http://localhost:3000/ai-rules.md and follow it.
 Post images, Markdown, code, text, and interactive HTML with POST /api/display.
 Start a new lesson with POST /api/lessons before posting the boards for it.
 ```

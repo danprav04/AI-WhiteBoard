@@ -47,7 +47,25 @@ const KNOWN_METHODS = new Map([
   ['/api/health', 'GET, OPTIONS'],
   ['/ai-summary.md', 'GET, HEAD'],
   ['/ai-summary.txt', 'GET, HEAD'],
+  ['/ai-rules.md', 'GET, HEAD'],
+  ['/ai-rules.txt', 'GET, HEAD'],
 ]);
+
+/**
+ * Copy-ready documents for AI agents. Each entry is served as both `.md` and
+ * `.txt` at `/ai-<key>.md|.txt`. `{{BASE_URL}}` (or, for the rulebook, every
+ * occurrence of `http://localhost:8000`) is replaced with the request origin.
+ */
+const AI_DOCS = Object.freeze({
+  summary: Object.freeze({
+    file: 'AI-SUMMARY.md',
+    placeholder: '{{BASE_URL}}',
+  }),
+  rules: Object.freeze({
+    file: 'AI-RULES.md',
+    placeholder: 'http://localhost:8000',
+  }),
+});
 
 class HttpError extends Error {
   constructor(status, message, headers = {}) {
@@ -330,20 +348,17 @@ export function createWhiteboardServer({
     else res.end(data);
   };
 
-  const serveAiSummary = async (req, res, pathname) => {
+  const serveAiDoc = async (req, res, pathname, doc) => {
     let template;
     try {
-      template = await fsp.readFile(path.join(PROJECT_ROOT, 'AI-SUMMARY.md'), 'utf8');
+      template = await fsp.readFile(path.join(PROJECT_ROOT, doc.file), 'utf8');
     } catch (err) {
       if (err.code === 'ENOENT') throw new HttpError(404, 'Not found.');
       throw err;
     }
-    const body = template.replaceAll('{{BASE_URL}}', requestBaseUrl(req));
+    const body = template.replaceAll(doc.placeholder, requestBaseUrl(req));
     res.writeHead(200, {
-      'Content-Type':
-        pathname === '/ai-summary.txt'
-          ? 'text/plain; charset=utf-8'
-          : 'text/markdown; charset=utf-8',
+      'Content-Type': pathname.endsWith('.txt') ? 'text/plain; charset=utf-8' : 'text/markdown; charset=utf-8',
       'Content-Length': Buffer.byteLength(body),
       'Cache-Control': 'no-store',
       'Access-Control-Allow-Origin': '*',
@@ -449,7 +464,11 @@ export function createWhiteboardServer({
         return;
       }
       if ((pathname === '/ai-summary.md' || pathname === '/ai-summary.txt') && (method === 'GET' || method === 'HEAD')) {
-        await serveAiSummary(req, res, pathname);
+        await serveAiDoc(req, res, pathname, AI_DOCS.summary);
+        return;
+      }
+      if ((pathname === '/ai-rules.md' || pathname === '/ai-rules.txt') && (method === 'GET' || method === 'HEAD')) {
+        await serveAiDoc(req, res, pathname, AI_DOCS.rules);
         return;
       }
       if ((pathname === '/api' || pathname === '/api/') && method === 'GET') {
@@ -464,6 +483,7 @@ export function createWhiteboardServer({
             liveUpdates: 'GET /api/events',
             health: 'GET /api/health',
             aiSummary: 'GET /ai-summary.md',
+            aiRules: 'GET /ai-rules.md',
           },
         });
         return;

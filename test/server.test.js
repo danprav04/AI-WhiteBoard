@@ -202,6 +202,7 @@ test('serves the app shell, static assets, fonts and API index', async (t) => {
       liveUpdates: 'GET /api/events',
       health: 'GET /api/health',
       aiSummary: 'GET /ai-summary.md',
+      aiRules: 'GET /ai-rules.md',
     },
   });
 
@@ -227,6 +228,8 @@ test('method not allowed and not found responses', async (t) => {
     ['POST', '/api', 'GET, OPTIONS', true],
     ['POST', '/ai-summary.md', 'GET, HEAD', false],
     ['POST', '/ai-summary.txt', 'GET, HEAD', false],
+    ['POST', '/ai-rules.md', 'GET, HEAD', false],
+    ['POST', '/ai-rules.txt', 'GET, HEAD', false],
   ];
 
   for (const [method, pathname, allow, isApi] of cases) {
@@ -1272,4 +1275,96 @@ test('AI summary honours proxy headers and ignores hostile host values', async (
   // No substitution happens for ordinary routes.
   const root = await (await fetch(`${base}/`)).text();
   assert.ok(!root.includes('{{BASE_URL}}'));
+});
+
+test('AI rulebook is served as markdown and text with the request origin filled in', async (t) => {
+  const { base } = await startServer(t);
+  const template = fs.readFileSync(new URL('../AI-RULES.md', import.meta.url), 'utf8');
+
+  const md = await fetch(`${base}/ai-rules.md`);
+  assert.equal(md.status, 200);
+  assert.equal(md.headers.get('content-type'), 'text/markdown; charset=utf-8');
+  assert.equal(md.headers.get('cache-control'), 'no-store');
+  assert.equal(md.headers.get('access-control-allow-origin'), '*');
+  assert.equal(md.headers.get('x-content-type-options'), 'nosniff');
+  const mdText = await md.text();
+  assert.equal(Buffer.byteLength(mdText), Number(md.headers.get('content-length')));
+  assert.equal(mdText, template.replaceAll('http://localhost:8000', base));
+  assert.ok(!mdText.includes('http://localhost:8000'));
+  assert.ok(mdText.includes(`Base URL** | \`${base}\``));
+  assert.ok(mdText.includes(`${base}/?minimal=1`));
+  assert.ok(mdText.includes(`${base}/ai-rules.md`));
+  for (const needle of [
+    'POST /api/display',
+    'POST /api/lessons',
+    'GET /api/lessons',
+    'GET /api/events',
+    'GET /api/health',
+    'WHITEBOARD_TOKEN',
+    'Authorization: Bearer',
+    'X-API-Key',
+    'image/svg+xml',
+    'image/avif',
+    'text/markdown',
+    'application/json',
+    'multipart/form-data',
+    'allow-scripts allow-forms allow-modals',
+    'localStorage',
+    '413',
+    '415',
+    '401',
+    'Base64',
+  ]) {
+    assert.ok(mdText.includes(needle), `rulebook mentions ${needle}`);
+  }
+
+  const txt = await fetch(`${base}/ai-rules.txt`);
+  assert.equal(txt.status, 200);
+  assert.equal(txt.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(txt.headers.get('cache-control'), 'no-store');
+  assert.equal(txt.headers.get('access-control-allow-origin'), '*');
+  assert.equal(await txt.text(), mdText);
+
+  const head = await fetch(`${base}/ai-rules.md`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-type'), 'text/markdown; charset=utf-8');
+  assert.equal(head.headers.get('content-length'), String(Buffer.byteLength(mdText)));
+  assert.equal(await head.text(), '');
+
+  const headTxt = await fetch(`${base}/ai-rules.txt`, { method: 'HEAD' });
+  assert.equal(headTxt.status, 200);
+  assert.equal(headTxt.headers.get('content-type'), 'text/plain; charset=utf-8');
+});
+
+test('AI rulebook honours proxy headers and ignores hostile host values', async (t) => {
+  const { base } = await startServer(t);
+
+  const forwarded = await fetch(`${base}/ai-rules.md`, {
+    headers: {
+      'X-Forwarded-Proto': 'https',
+      'X-Forwarded-Host': 'board.example.com',
+    },
+  });
+  assert.equal(forwarded.status, 200);
+  const forwardedText = await forwarded.text();
+  assert.ok(forwardedText.includes('Base URL** | `https://board.example.com`'));
+  assert.ok(forwardedText.includes('https://board.example.com/?minimal=1'));
+  assert.ok(forwardedText.includes('https://board.example.com/api/display'));
+  assert.ok(!forwardedText.includes('http://localhost:8000'));
+
+  const hostile = await fetch(`${base}/ai-rules.txt`, {
+    headers: {
+      'X-Forwarded-Proto': 'javascript',
+      'X-Forwarded-Host': 'evil.example/<script>alert(1)</script>',
+    },
+  });
+  assert.equal(hostile.status, 200);
+  const hostileText = await hostile.text();
+  assert.ok(!hostileText.includes('evil.example'));
+  assert.ok(!hostileText.includes('alert(1)'));
+  assert.ok(hostileText.includes('http://localhost:3000/api/display'));
+
+  // The rulebook template does not leak into the viewer shell.
+  const root = await (await fetch(`${base}/`)).text();
+  assert.ok(!root.includes('AI Rulebook'));
 });

@@ -2,6 +2,8 @@
 
 You can post whiteboards to a live whiteboard the user is watching. Every board appears instantly and is saved permanently to disk. Boards are grouped into lessons.
 
+> Need the full rulebook, format-by-format cookbook, limits, and troubleshooting? See `{{BASE_URL}}/ai-rules.md` (or `{{BASE_URL}}/ai-rules.txt`).
+
 - **Base URL:** `{{BASE_URL}}`
 - **Live view for the user:** `{{BASE_URL}}/`
 - **Minimal view (whiteboard only, no UI):** `{{BASE_URL}}/?minimal=1`
@@ -122,6 +124,10 @@ Returns the list of endpoints as JSON.
 ### `GET /ai-summary.md` — this document
 
 Served with `{{BASE_URL}}` filled in. `GET /ai-summary.txt` returns the same text as plain text.
+
+### `GET /ai-rules.md` — full rulebook
+
+A longer rulebook and capabilities guide (rules, every payload format, limits, errors, workflows, troubleshooting) with `{{BASE_URL}}` filled in. `GET /ai-rules.txt` returns the same text as plain text.
 
 ## Good to know
 
